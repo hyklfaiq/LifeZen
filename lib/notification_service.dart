@@ -21,7 +21,7 @@ class NotificationService {
     android: AndroidNotificationDetails(
       'lifezen_reminders',
       'LifeZen Reminders',
-      channelDescription: 'Task and schedule reminders',
+      channelDescription: 'Task, class and exam reminders',
       importance: Importance.high,
       priority: Priority.high,
     ),
@@ -51,6 +51,12 @@ class NotificationService {
       },
     );
 
+    // A tap that launched the app is not sent to the callback above.
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp ?? false) {
+      onNotificationTap?.call(launch!.notificationResponse?.payload);
+    }
+
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -71,20 +77,7 @@ class NotificationService {
   }
 
   // ==========================================================
-  // TEST NOTIFICATION
-  // ==========================================================
-
-  static Future<void> testNotification() async {
-    await _plugin.show(
-      id: 999,
-      title: 'LifeZen Test',
-      body: 'Notifications are working!',
-      notificationDetails: _notificationDetails,
-    );
-  }
-
-  // ==========================================================
-  // TASK NOTIFICATION
+  // ONE-TIME NOTIFICATION (TASKS AND EXAMS)
   // ==========================================================
 
   static Future<void> scheduleTask({

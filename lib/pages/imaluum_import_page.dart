@@ -16,6 +16,12 @@ class ImaluumImportPage extends StatefulWidget {
 }
 
 class _ImaluumImportPageState extends State<ImaluumImportPage> {
+  static const _portalHost = 'imaluum.iium.edu.my';
+
+  /// Signed-out users are sent to the IIUM sign-in page, which returns them
+  /// here afterwards.
+  static final _timetableUrl = Uri.https(_portalHost, '/MyAcademic/schedule');
+
   late final WebViewController _controller;
 
   final _parser = const ImaluumTimetableParser();
@@ -25,6 +31,12 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
 
 
   bool _schedulePageDetected = false;
+
+  /// On the portal itself, not on the IIUM sign-in page.
+  bool _onPortal = false;
+
+  /// The home page is only skipped once, so it can never cause a loop.
+  bool _skippedHome = false;
 
   Timer? _autoTimer;
 
@@ -61,11 +73,21 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
               _autoPoll();
             }
           },
-          onPageFinished: (_) {
+          onPageFinished: (url) {
             if (mounted) {
+              final uri = Uri.tryParse(url);
               setState(() {
                 _loading = false;
+                _onPortal = uri?.host == _portalHost;
               });
+              // In case signing in ends on the portal's home page.
+              if (_onPortal &&
+                  !_skippedHome &&
+                  const {'', '/', '/home'}.contains(uri!.path)) {
+                _skippedHome = true;
+                _openTimetable();
+                return;
+              }
               // Try a read right away; the periodic poll below covers
               // client-side navigation and late-rendered tables.
               _autoPoll();
@@ -73,7 +95,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
           },
         ),
       )
-      ..loadRequest(Uri.parse('https://imaluum.iium.edu.my/'));
+      ..loadRequest(_timetableUrl);
 
     _autoTimer = Timer.periodic(
       // Gentle cadence: the poller backs off further once a reading
@@ -82,6 +104,8 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
       (_) => _autoPoll(),
     );
   }
+
+  void _openTimetable() => _controller.loadRequest(_timetableUrl);
 
   @override
   void dispose() {
@@ -466,8 +490,12 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
       busy = true;
       icon = Icons.hourglass_bottom_outlined;
     } else {
-      text = 'Open your Class Timetable in the page below.';
-      busy = false;
+      text = _loading
+          ? 'Opening your timetable…'
+          : _onPortal
+          ? 'This is not your Class Timetable.'
+          : 'Sign in below. Your timetable opens by itself.';
+      busy = _loading;
       icon = Icons.info_outlined;
     }
     return Container(
@@ -489,6 +517,15 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
             Icon(icon, size: 16),
           const SizedBox(width: 8),
           Expanded(child: Text(text)),
+          if (_onPortal &&
+              !_loading &&
+              !_extracting &&
+              !_schedulePageDetected &&
+              _meetings.isEmpty)
+            TextButton(
+              onPressed: _openTimetable,
+              child: const Text('Open timetable'),
+            ),
         ],
       ),
     );
@@ -556,11 +593,10 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
         children: [
           Container(
             width: double.infinity,
-            color: Theme.of(context).colorScheme.secondaryContainer,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: const Text(
               'Sign in directly with IIUM and complete any CAPTCHA yourself. '
-              'Open Class Timetable and your meetings are read automatically. '
+              'Your Class Timetable then opens and is read automatically. '
               'LifeZen does not read or store your password, cookies, '
               'or authentication tokens.',
             ),

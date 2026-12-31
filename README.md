@@ -58,32 +58,35 @@ The application combines task planning, timetable management, sleep tracking, ex
 
 ### 📋 Task Planner
 
-* Create and manage daily tasks.
-* Mark tasks as completed.
-* Delete tasks with swipe actions.
-* Assign tasks to specific dates.
-* View tasks directly from the calendar.
-* Receive reminders for upcoming tasks.
+* Add tasks with a due date, a planned time, both, or neither.
+* Break tasks into steps, set a priority, and add notes.
+* Repeat tasks daily, on weekdays, weekly, or monthly.
+* See overdue tasks until they are done.
+* Swipe left to delete, with undo.
+
+### 🎓 Exams
+
+* Add exams with a date, venue, and notes.
+* See a days-left countdown on the Home screen.
+* Get a reminder before each exam.
 
 ### 📅 Schedule
 
 * Create and manage weekly recurring schedules.
 * View schedules in a weekly timetable.
-* Switch between different timetable viewing modes.
-* Use compact mode for a more condensed timetable.
-- Zoom and drag the timetable for easier navigation.
-* Assign custom colors to subjects.
-* View a live current-time indicator.
+* Fit the whole week on screen, or switch to a detailed view with pinch zoom.
+* Show overlapping classes side by side.
+* Tell subjects apart by color.
+* See a live current-time indicator.
 * Add, edit, and delete scheduled activities.
-* Edit imported class details and save changes.
 * Add classes without fixed days or times.
-* View untimed classes in a dedicated **No Fixed Time** section.
 * Receive notifications for upcoming scheduled activities.
 * Export schedules as ICS, CSV, or PNG files.
 
 ### 🕌 i-Ma'luum Integration
 
 - Import timetable information from i-Ma'luum.
+- Go straight to your class timetable after signing in.
 - Automatically read and parse timetable data during import.
 - Handle different time formats, including three-digit times such as `830`.
 - Retain subjects without recognized days or times.
@@ -95,41 +98,25 @@ The application combines task planning, timetable management, sleep tracking, ex
 
 > i-Ma'luum integration is available in the current version of LifeZen.
 
-### 😴 Sleep Tracker
+### 🌱 Habits
+
+* Track habits on the days you choose.
+* Mark any of the last seven days.
+* Build streaks that skip your days off.
+
+### 😴 Sleep
 
 * Record sleep and wake times.
-* Automatically calculate sleep duration.
-* View previous sleep records.
-* Track sleep patterns over time.
+* Set a sleep goal between 5 and 10 hours.
+* Compare the last seven days with your goal.
 
-### 🎯 Sleep Goal
+### 💰 Money
 
-* Set a personal sleep goal.
-* Choose a goal between 5 and 10 hours.
-* Compare recorded sleep duration with your target.
-
-### 💰 Expense Tracker
-
-* Record daily expenses.
-* Categorize expenses.
-* View recent expenses.
-* Delete expenses with swipe actions.
-* Monitor monthly spending.
-
-### 💵 Budget
-
-* Set a monthly budget.
-* Automatically calculate a weekly budget.
-* Track spending against your budget.
-
-### 🏦 Savings
-
-* Create a savings goal.
-* Set a target amount.
-* Add money to your savings.
-* Remove money from your savings.
-* Track savings progress.
-* Add an image to a savings goal.
+* Record and categorize expenses.
+* Set a budget per month or per day.
+* See how much is left to spend each day.
+* Set spending limits per category.
+* Save towards goals, with an optional photo.
 
 ### 🔔 Reminders
 
@@ -137,10 +124,14 @@ The application combines task planning, timetable management, sleep tracking, ex
 * Receive reminders for scheduled activities.
 * Configure reminder timing.
 
-### 🌙 Dark Mode
+### 🌙 Themes
 
-* Switch between light and dark themes.
-* Theme preference is saved locally.
+* Light, dark, or follow the system setting.
+
+### 🗂️ Backup and Restore
+
+* Save your data to a file and restore it on any device.
+* Backup files are not encrypted and do not include savings goal photos.
 
 ### 💾 Local Storage
 
@@ -260,41 +251,17 @@ LifeZen/
 ├── android/
 ├── ios/
 ├── lib/
-│ ├── main.dart
-│ │
-│ ├── models/
-│ │ ├── expense.dart
-│ │ ├── models.dart
-│ │ ├── savings_goal.dart
-│ │ ├── schedule_item.dart
-│ │ ├── sleep_record.dart
-│ │ └── task.dart
-│ │
-│ ├── pages/
-│ │ ├── health_page.dart
-│ │ ├── home_page.dart
-│ │ ├── money_page.dart
-│ │ ├── planner_page.dart
-│ │ ├── schedule_page.dart
-│ │ └── imaluum_import_page.dart
-│ │
-│ ├── services/
-│ │ ├── imaluum/
-│ │ │ └── imaluum_timetable.dart
-│ │ └── schedule_export/
-│ │ └── schedule_export.dart
-│ │
-│ ├── utils/
-│ │ └── app_helpers.dart
-│ │ └── schedule_colors.dart
-│ │ └── budget_calculator.dart
-│ │
-│ ├── notification_service.dart
-│ │
-│ └── storage/
-│ └── app_storage.dart
+│   ├── main.dart            # App shell and navigation
+│   ├── app/                 # Theme and tabs
+│   ├── state/               # AppController: all data and actions
+│   ├── models/
+│   ├── pages/               # One file per tab, with a folder for its parts
+│   ├── widgets/             # Shared UI
+│   ├── services/            # Reminders, backup, export, i-Ma'luum
+│   ├── storage/             # Local persistence
+│   ├── utils/
+│   └── notification_service.dart
 │
-├── test/
 ├── pubspec.yaml
 ├── analysis_options.yaml
 └── README.md
@@ -321,11 +288,11 @@ LifeZen uses local storage to save application data on the user's device.
 
 Stored data includes:
 
-* Tasks
+* Tasks and exams
 * Schedules
-* Sleep records
+* Habits and sleep records
 * Expenses
-* Monthly budget
+* Monthly budgets and category limits
 * Savings goals
 * Theme preferences
 * Reminder settings
@@ -342,9 +309,9 @@ Notifications can be used for:
 
 * Upcoming tasks
 * Scheduled activities
-* Configured reminders
+* Exams
 
-Reminder timing can be configured from the application settings.
+Reminder timing can be set on each task, class, and exam.
 
 ---
 

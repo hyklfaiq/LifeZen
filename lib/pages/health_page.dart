@@ -1,306 +1,151 @@
 import 'package:flutter/material.dart';
 
+import '../app/candy.dart';
 import '../models/models.dart';
+import '../state/app_controller.dart';
 import '../utils/app_helpers.dart';
+import '../widgets/blocks.dart';
+import '../widgets/common.dart';
+import 'health/habit_card.dart';
+import 'health/habit_editor.dart';
+import 'health/sleep_sheets.dart';
+import 'health/sleep_week_chart.dart';
 
-class HealthPage extends StatelessWidget {
-  final List<SleepRecord> sleepRecords;
-  final int sleepGoalHours;
+class HealthPage extends StatefulWidget {
+  const HealthPage({super.key});
 
-  final Function(SleepRecord) onAddSleep;
-  final Function(int) onDeleteSleep;
-  final Function(int) onUpdateSleepGoal;
+  @override
+  State<HealthPage> createState() => _HealthPageState();
+}
 
-  const HealthPage({
-    super.key,
-    required this.sleepRecords,
-    required this.sleepGoalHours,
-    required this.onAddSleep,
-    required this.onDeleteSleep,
-    required this.onUpdateSleepGoal,
-  });
+class _HealthPageState extends State<HealthPage> {
+  static const _shortList = 7;
+  bool _showAll = false;
 
   @override
   Widget build(BuildContext context) {
-    final latestSleep = sleepRecords.isNotEmpty ? sleepRecords.first : null;
+    final app = AppScope.of(context);
+    final records = app.sleepRecords;
+    final shown = _showAll ? records : records.take(_shortList).toList();
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return PageBody(
+      title: 'Health',
+      art: BlockArt.lotus,
+      actions: [
+        IconButton(
+          onPressed: () => editHabit(context),
+          tooltip: 'Add habit',
+          icon: const Icon(Icons.add_task_outlined),
+        ),
+        IconButton.filled(
+          onPressed: () => editSleep(context),
+          tooltip: 'Log sleep',
+          icon: const Icon(Icons.bedtime_outlined),
+        ),
+      ],
+      hero: (context) => _sleep(context, app),
+      children: [
+        const SectionHeader('Habits'),
+        if (app.habits.isEmpty)
+          EmptyState(
+            icon: Icons.self_improvement_outlined,
+            message: 'Small things you want to do regularly.',
+            actionLabel: 'Add a habit',
+            onAction: () => editHabit(context),
+          ),
+        for (final habit in app.habits)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: HabitCard(habit: habit),
+          ),
+
+        const SectionHeader('Sleep history'),
+        if (records.isEmpty)
+          EmptyState(
+            icon: Icons.bedtime_outlined,
+            message: 'No sleep logged yet.',
+            actionLabel: 'Log sleep',
+            onAction: () => editSleep(context),
+          ),
+        for (final record in shown) _record(app, record),
+        if (records.length > _shortList)
+          TextButton(
+            onPressed: () => setState(() => _showAll = !_showAll),
+            child: Text(_showAll ? 'Show fewer' : 'Show all ${records.length}'),
+          ),
+      ],
+    );
+  }
+
+  /// [context] is the one from the colour block, so it is only used for
+  /// styling and not for opening sheets.
+  Widget _sleep(BuildContext context, AppController app) {
+    final text = Theme.of(context).textTheme;
+    final latest = app.sleepRecords.firstOrNull;
+    final goal = Duration(hours: app.sleepGoalHours);
+
+    final String note;
+    if (latest == null) {
+      note = 'Log a night to see how it compares with your goal.';
+    } else if (latest.duration >= goal) {
+      note = 'You reached your ${app.sleepGoalHours}-hour goal!';
+    } else {
+      note =
+          '${formatDuration(goal - latest.duration)} under your '
+          '${app.sleepGoalHours}-hour goal.';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                const Text(
-                  'Health',
-                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => showAddSleepDialog(context),
-                  icon: const Icon(Icons.add),
-                  tooltip: 'Add sleep',
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            _sleepSummary(context, latestSleep),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                const Text(
-                  'Sleep history',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-                const Spacer(),
-                Text(
-                  '${sleepRecords.length} records',
-                  style: TextStyle(color: Colors.grey.shade600),
-                ),
-              ],
-            ),
-            if (sleepRecords.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(
-                    Icons.swipe_left_alt_rounded,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Swipe left to delete',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (sleepRecords.isEmpty) _emptyCard('No sleep records yet.'),
-            ...sleepRecords.map(
-              (record) => Dismissible(
-                key: ValueKey('sleep_${record.id}'),
-                direction: DismissDirection.endToStart,
-                background: _deleteBackground(),
-                onDismissed: (_) {
-                  onDeleteSleep(record.id);
-                },
-                child: Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.bedtime_outlined),
-                    ),
-                    title: Text(
-                      formatDuration(record.duration),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    subtitle: Text(
-                      '${formatDateTime(record.sleepTime)} → ${formatDateTime(record.wakeTime)}',
-                    ),
-                    trailing: Text(sleepQuality(record.duration)),
-                  ),
-                ),
-              ),
+            Expanded(child: Text('Last sleep', style: text.titleMedium)),
+            TextButton(
+              onPressed: () => editSleepGoal(this.context),
+              child: const Text('Edit goal'),
             ),
           ],
         ),
-      ),
+        Text(
+          latest == null ? '–' : formatDuration(latest.duration),
+          style: text.displaySmall,
+        ),
+        const SizedBox(height: 4),
+        Text(note, style: text.bodyLarge),
+        const SizedBox(height: 18),
+        SleepWeekChart(
+          records: app.sleepRecords,
+          goalHours: app.sleepGoalHours,
+          now: app.now,
+        ),
+      ],
     );
   }
 
-  Widget _sleepSummary(BuildContext context, SleepRecord? latestSleep) {
-    final duration = latestSleep?.duration;
-    final progress = duration == null
-        ? 0.0
-        : (duration.inMinutes / (sleepGoalHours * 60)).clamp(0.0, 1.0).toDouble();
-
-    return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            const Icon(Icons.bedtime, size: 48),
-            const SizedBox(height: 12),
-            Text(
-              duration == null ? '--' : formatDuration(duration),
-              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              duration == null ? 'No sleep record' : sleepQuality(duration),
-              style: TextStyle(color: Colors.grey.shade600),
-            ),
-            const SizedBox(height: 20),
-            LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('Sleep goal: $sleepGoalHours hours'),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: () => showSleepGoalDialog(context),
-                  child: const Text('Edit'),
-                ),
-              ],
-            ),
-          ],
+  Widget _record(AppController app, SleepRecord record) {
+    return SwipeToDelete(
+      key: ValueKey('sleep_${record.id}'),
+      id: 'sleep_${record.id}',
+      label: 'Sleep record',
+      onDelete: () => app.deleteSleep(record.id),
+      onUndo: () => app.saveSleep(record),
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        onTap: () => editSleep(context, existing: record),
+        child: ListTile(
+          leading: const CandyIcon(Icons.bedtime_rounded, Candy.pink),
+          title: Text(formatDate(record.wakeTime, now: app.now)),
+          subtitle: Text(
+            '${formatTime(record.sleepTime)} – ${formatTime(record.wakeTime)}'
+            ' • ${sleepQuality(record.duration)}',
+          ),
+          trailing: Text(
+            formatDuration(record.duration),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
         ),
       ),
     );
-  }
-
-  Widget _emptyCard(String text) {
-    return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Center(child: Text(text)),
-      ),
-    );
-  }
-
-  Widget _deleteBackground() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      alignment: Alignment.centerRight,
-      padding: const EdgeInsets.only(right: 20),
-      decoration: BoxDecoration(
-        color: Colors.red,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: const Icon(Icons.delete, color: Colors.white),
-    );
-  }
-
-  Future<void> showSleepGoalDialog(BuildContext context) async {
-    int selectedGoal = sleepGoalHours;
-    final result = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Sleep goal'),
-              content: RadioGroup<int>(
-                groupValue: selectedGoal,
-                onChanged: (value) {
-                  if (value == null) return;
-                  setDialogState(() => selectedGoal = value);
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(6, (index) {
-                    final hours = index + 5;
-                    return RadioListTile<int>(
-                      value: hours,
-                      title: Text('$hours hours'),
-                    );
-                  }),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext, selectedGoal),
-                  child: const Text('Save'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (result != null) {
-      onUpdateSleepGoal(result);
-    }
-  }
-
-  Future<void> showAddSleepDialog(BuildContext context) async {
-    DateTime sleepTime = DateTime.now().subtract(const Duration(hours: 8));
-    DateTime wakeTime = DateTime.now();
-
-    final result = await showDialog<SleepRecord>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Add Sleep Record'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.nightlight_outlined),
-                    title: const Text('Sleep time'),
-                    subtitle: Text(formatDateTime(sleepTime)),
-                    onTap: () async {
-                      final value = await pickDateTime(context, sleepTime);
-                      if (value != null) {
-                        setDialogState(() => sleepTime = value);
-                      }
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.wb_sunny_outlined),
-                    title: const Text('Wake time'),
-                    subtitle: Text(formatDateTime(wakeTime)),
-                    onTap: () async {
-                      final value = await pickDateTime(context, wakeTime);
-                      if (value != null) {
-                        setDialogState(() => wakeTime = value);
-                      }
-                    },
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () {
-                    if (!wakeTime.isAfter(sleepTime)) return;
-
-                    Navigator.pop(
-                      dialogContext,
-                      SleepRecord(
-                        id: 0,
-                        sleepTime: sleepTime,
-                        wakeTime: wakeTime,
-                      ),
-                    );
-                  },
-                  child: const Text('Save'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    if (result != null) {
-      onAddSleep(result);
-    }
   }
 }
