@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lotus for the launcher icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="54"
+        android:translateY="71.5"
+        android:scaleX="0.9"
+        android:scaleY="0.9">
+        <path android:fillColor="#FF0A2A4D" android:pathData="M0,0 Q-12,-18 0,-39 Q12,-18 0,0 Z" />
+        <group android:rotation="-42">
+            <path android:fillColor="#FF0A2A4D" android:pathData="M0,0 Q-10,-15 0,-31 Q10,-15 0,0 Z" />
+        </group>
+        <group android:rotation="42">
+            <path android:fillColor="#FF0A2A4D" android:pathData="M0,0 Q-10,-15 0,-31 Q10,-15 0,0 Z" />
+        </group>
+    </group>
+</vector>
