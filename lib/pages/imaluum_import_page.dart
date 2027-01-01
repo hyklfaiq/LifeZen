@@ -4,33 +4,137 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../services/imaluum/imaluum_exam_slip.dart';
+import '../services/imaluum/imaluum_exams.dart';
 import '../services/imaluum/imaluum_timetable.dart';
 
-class ImaluumImportPage extends StatefulWidget {
+/// Imports the class timetable.
+class ImaluumImportPage extends StatelessWidget {
   const ImaluumImportPage({super.key, required this.onImport});
 
   final Future<int> Function(List<ImaluumMeeting> meetings) onImport;
 
   @override
-  State<ImaluumImportPage> createState() => _ImaluumImportPageState();
+  Widget build(BuildContext context) => _PortalImportPage<ImaluumMeeting>(
+    path: '/MyAcademic/schedule',
+    pageName: 'Class Timetable',
+    noun: 'timetable',
+    headerWords: const ['code', 'day', 'time'],
+    itemName: (count) => count == 1 ? 'meeting' : 'meetings',
+    nothingFound: 'No class meetings found.',
+    parse: (tables, _) =>
+        (const ImaluumTimetableParser().parseTables(tables), null),
+    onImport: (meetings) async {
+      final added = await onImport(meetings);
+      return added == 0
+          ? 'Your timetable is already up to date.'
+          : 'Imported $added class ${added == 1 ? 'meeting' : 'meetings'}.';
+    },
+  );
 }
 
-class _ImaluumImportPageState extends State<ImaluumImportPage> {
+/// Imports the final exam schedule.
+class ImaluumExamImportPage extends StatelessWidget {
+  const ImaluumExamImportPage({super.key, required this.onImport});
+
+  final Future<({int added, int updated})> Function(List<ImaluumExam> exams)
+  onImport;
+
+  @override
+  Widget build(BuildContext context) => _PortalImportPage<ImaluumExam>(
+    path: '/MyAcademic/final-exam',
+    pageName: 'Final Exam page',
+    noun: 'exam schedule',
+    headerWords: const ['code', 'date', 'time'],
+    itemName: (count) => count == 1 ? 'exam' : 'exams',
+    nothingFound: 'No exams found.',
+    // The Print button opens the first one. Sometimes only one of them works.
+    slipPaths: const ['/MyAcademic/ExamPrint', '/examslip'],
+    parse: (tables, slip) {
+      final reading = const ImaluumExamSlipParser()
+          .parse(slip ?? '')
+          .orElse(const ImaluumExamParser().parseTables(tables));
+      final note = [
+        ?reading.note,
+        if (reading.exams.any((e) => e.session != null))
+          'The exam slip could not be read, so some times only say AM or PM.',
+      ].join(' ');
+      return (reading.exams, note.isEmpty ? null : note);
+    },
+    onImport: (exams) async {
+      final (:added, :updated) = await onImport(exams);
+      if (added + updated == 0) return 'Your exams are already up to date.';
+      return [
+        if (added > 0) 'Added $added ${added == 1 ? 'exam' : 'exams'}.',
+        if (updated > 0) 'Updated $updated ${updated == 1 ? 'exam' : 'exams'}.',
+        if (exams.any((e) => e.session != null))
+          'Tap an exam to set its exact time.',
+      ].join(' ');
+    },
+  );
+}
+
+/// Opens one i-Ma'luum page in a WebView, where the student signs in, and
+/// reads its table once it appears.
+class _PortalImportPage<T> extends StatefulWidget {
+  const _PortalImportPage({
+    required this.path,
+    required this.pageName,
+    required this.noun,
+    required this.headerWords,
+    required this.itemName,
+    required this.nothingFound,
+    required this.parse,
+    required this.onImport,
+    this.slipPaths = const [],
+  });
+
+  final String path;
+
+  /// The page's name on the portal.
+  final String pageName;
+
+  /// What the page holds, for use inside a sentence.
+  final String noun;
+
+  /// Lower-case words that together identify the table's header row.
+  final List<String> headerWords;
+
+  final String Function(int count) itemName;
+  final String nothingFound;
+
+  /// Returns the items, and a note about rows that were left out.
+  final (List<T>, String?) Function(
+    List<Map<String, dynamic>> tables,
+    String? slip,
+  )
+  parse;
+
+  /// PDF versions of the page, tried in order. The first that opens is passed
+  /// to [parse].
+  final List<String> slipPaths;
+
+  /// Saves the items and returns the message to show.
+  final Future<String> Function(List<T> items) onImport;
+
+  @override
+  State<_PortalImportPage<T>> createState() => _PortalImportPageState<T>();
+}
+
+class _PortalImportPageState<T> extends State<_PortalImportPage<T>> {
   static const _portalHost = 'imaluum.iium.edu.my';
 
   /// Signed-out users are sent to the IIUM sign-in page, which returns them
   /// here afterwards.
-  static final _timetableUrl = Uri.https(_portalHost, '/MyAcademic/schedule');
+  late final _pageUrl = Uri.https(_portalHost, widget.path);
 
   late final WebViewController _controller;
-
-  final _parser = const ImaluumTimetableParser();
 
   bool _loading = true;
   bool _extracting = false;
 
 
-  bool _schedulePageDetected = false;
+  bool _pageDetected = false;
 
   /// On the portal itself, not on the IIUM sign-in page.
   bool _onPortal = false;
@@ -45,7 +149,12 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
 
   bool _polling = false;
 
-  List<ImaluumMeeting> _meetings = const [];
+  List<T> _items = const [];
+
+  /// About rows that were left out of [_items].
+  String? _note;
+
+  bool get _hasRead => _items.isNotEmpty || _note != null;
 
   @override
   void initState() {
@@ -60,8 +169,9 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
               setState(() {
                 _loading = true;
                 // Fresh page: drop the previous read so the poller picks
-                // up the new timetable instead of keeping a stale count.
-                _meetings = const [];
+                // up the new table instead of keeping a stale count.
+                _items = const [];
+                _note = null;
                 _pageSerial += 1;
               });
               // Restart polling for the newly loading page. Gentle 5s
@@ -85,7 +195,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
                   !_skippedHome &&
                   const {'', '/', '/home'}.contains(uri!.path)) {
                 _skippedHome = true;
-                _openTimetable();
+                _openPage();
                 return;
               }
               // Try a read right away; the periodic poll below covers
@@ -95,7 +205,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
           },
         ),
       )
-      ..loadRequest(_timetableUrl);
+      ..loadRequest(_pageUrl);
 
     _autoTimer = Timer.periodic(
       // Gentle cadence: the poller backs off further once a reading
@@ -105,7 +215,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
     );
   }
 
-  void _openTimetable() => _controller.loadRequest(_timetableUrl);
+  void _openPage() => _controller.loadRequest(_pageUrl);
 
   @override
   void dispose() {
@@ -113,44 +223,50 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
     super.dispose();
   }
 
-  /// Lightweight poller: cheap schedule-path gate first (no DOM scan off the
+  /// Lightweight poller: cheap page-path gate first (no DOM scan off the
   /// timetable, so SSO/CAPTCHA/dashboard pages cost nothing), at most one
   /// poll at a time, and the timer parks once a reading succeeds.
   Future<void> _autoPoll() async {
     if (!mounted || _loading || _extracting || _polling) return;
-    if (_meetings.isNotEmpty) return;
+    if (_hasRead) return;
     _polling = true;
     try {
       int signal;
       try {
-        signal = await _timetableSignal();
+        signal = await _pageSignal();
       } catch (_) {
         return;
       }
-      if (!mounted || _meetings.isNotEmpty) return;
+      if (!mounted || _hasRead) return;
 
-      final onSchedule = signal > 0;
-      if (onSchedule != _schedulePageDetected) {
+      final onPage = signal > 0;
+      if (onPage != _pageDetected) {
         setState(() {
-          _schedulePageDetected = onSchedule;
+          _pageDetected = onPage;
         });
       }
       if (signal != 2) return;
 
       final serial = _pageSerial;
 
-      await _extract(automatic: true, skipScheduleCheck: true, serial: serial);
+      await _extract(automatic: true, skipPageCheck: true, serial: serial);
       if (!mounted || serial != _pageSerial) return;
     } finally {
       _polling = false;
     }
   }
 
-  Future<int> _timetableSignal() async {
-    const probe = r'''
-(function () {
+  /// Opens the script and tells it which page and table to look for.
+  String _scriptSetup() =>
+      '(function () {\n'
+      '  const pagePath = ${jsonEncode(widget.path.toLowerCase())};\n'
+      '  const headerWords = ${jsonEncode(widget.headerWords)};\n';
+
+  /// 2 when the table is there, 1 when only the page is, otherwise 0.
+  Future<int> _pageSignal() async {
+    final probe = '${_scriptSetup()}${r'''
   const path = (window.location.pathname || '').toLowerCase();
-  const onSchedulePath = path.indexOf('/myacademic/schedule') === 0;
+  const onPage = path.indexOf(pagePath) === 0;
   const tables = Array.from(document.querySelectorAll('table'));
   for (const table of tables) {
     const rows = Array.from(table.querySelectorAll('tr')).filter(
@@ -167,18 +283,16 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
         .join(' ')
         .toLowerCase();
       if (
-        text.indexOf('code') !== -1 &&
-        text.indexOf('day') !== -1 &&
-        text.indexOf('time') !== -1
+        headerWords.every((word) => text.indexOf(word) !== -1)
       ) {
         return 2;
       }
     }
   }
-  if (onSchedulePath) return 1;
+  if (onPage) return 1;
   return 0;
 })()
-''';
+'''}';
     final response = await _controller
         .runJavaScriptReturningResult(probe)
         .timeout(const Duration(seconds: 8));
@@ -191,17 +305,17 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
 
   Future<void> _extract(
       {bool automatic = false,
-      bool skipScheduleCheck = false,
+      bool skipPageCheck = false,
       int? serial}) async {
     if (_extracting) return;
 
-    if (!skipScheduleCheck && !await _isSchedulePage()) {
+    if (!skipPageCheck && !await _isOnPage()) {
       // Automatic reads stay silent off the schedule page (the user may
       // still be signing in); manual taps keep the guidance message.
       if (!automatic && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Open Class Timetable before reading it.'),
+          SnackBar(
+            content: Text('Open ${widget.pageName} before reading it.'),
           ),
         );
       }
@@ -216,8 +330,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
     }
 
     try {
-      const script = r'''
-(function () {
+      final script = '${_scriptSetup()}${r'''
   const tables = Array.from(
     document.querySelectorAll('table')
   );
@@ -282,11 +395,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
 
       const text = values.join(' ').toLowerCase();
 
-      if (
-        text.includes('code') &&
-        text.includes('day') &&
-        text.includes('time')
-      ) {
+      if (headerWords.every((word) => text.includes(word))) {
         headerIndex = i;
         break;
       }
@@ -392,28 +501,16 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
 
   return JSON.stringify(output);
 })()
-''';
+'''}';
 
       final response = await _controller
           .runJavaScriptReturningResult(script)
           .timeout(const Duration(seconds: 15));
 
-      String jsonText = response.toString();
-
-      // Android WebView may return a JSON-encoded string,
-      // so decode it once more if necessary.
-      if (jsonText.startsWith('"') && jsonText.endsWith('"')) {
-        try {
-          jsonText = jsonDecode(jsonText) as String;
-        } catch (_) {
-          // Keep original value if it was not actually encoded.
-        }
-      }
-
-      final decoded = jsonDecode(jsonText);
+      final decoded = _decode(response);
 
       if (decoded is! List) {
-        throw const FormatException('Invalid timetable data');
+        throw const FormatException('Invalid table data');
       }
 
       final tables = decoded
@@ -422,28 +519,30 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
           )
           .toList();
 
-      final meetings = _parser.parseTables(tables);
+      final slip = await _readSlip();
+      final (items, note) = widget.parse(tables, slip);
 
       if (!mounted || (serial != null && serial != _pageSerial)) {
         return;
       }
 
       setState(() {
-        _meetings = meetings;
+        _items = items;
+        _note = note;
       });
 
       // First valid read: park the auto-poller so the portal is left alone.
       // Navigation restarts it; the AppBar button re-reads on demand.
-      if (automatic && meetings.isNotEmpty) {
+      if (automatic && _hasRead) {
         _autoTimer?.cancel();
         _autoTimer = null;
       }
 
-      if (meetings.isEmpty && !automatic) {
+      if (!_hasRead && !automatic) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'No class meetings found. Open Class Timetable, then try again.',
+              '${widget.nothingFound} Open ${widget.pageName}, then try again.',
             ),
           ),
         );
@@ -455,8 +554,9 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
-            'Could not read this timetable. Please open the Class Timetable page and try again.',
+          content: Text(
+            'Could not read this ${widget.noun}. '
+            'Please open ${widget.pageName} and try again.',
           ),
           action: SnackBarAction(label: 'OK', onPressed: () {}),
         ),
@@ -470,6 +570,70 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
     }
   }
 
+  /// Decodes JSON returned by a script. Android WebView may return it encoded
+  /// a second time.
+  Object? _decode(Object response) {
+    final decoded = jsonDecode(response.toString());
+    return decoded is String ? jsonDecode(decoded) : decoded;
+  }
+
+  /// Downloads the slip inside the signed-in page, because a WebView cannot
+  /// show a PDF. Returns null when none of [_PortalImportPage.slipPaths] works,
+  /// so the import can go on without it.
+  Future<String?> _readSlip() async {
+    if (widget.slipPaths.isEmpty) return null;
+    final start =
+        '(function () {\n'
+        '  const paths = ${jsonEncode(widget.slipPaths)};\n'
+        '${r'''
+  const state = { done: false, text: null };
+  window.lifezenSlip = state;
+  (async function () {
+    for (const path of paths) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 8000);
+      try {
+        const response = await fetch(path, { signal: abort.signal });
+        const text = new TextDecoder('latin1').decode(
+          await response.arrayBuffer()
+        );
+        if (text.includes('%PDF') && text.includes('(Venue')) {
+          state.text = text;
+          break;
+        }
+      } catch (_) {
+        // Try the next one.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    state.done = true;
+  })();
+  return 1;
+})()
+'''}';
+    try {
+      await _controller
+          .runJavaScriptReturningResult(start)
+          .timeout(const Duration(seconds: 8));
+      for (var i = 0; i < 36 && mounted; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final state = _decode(
+          await _controller
+              .runJavaScriptReturningResult(
+                'JSON.stringify(window.lifezenSlip || { done: true })',
+              )
+              .timeout(const Duration(seconds: 8)),
+        );
+        if (state is! Map) return null;
+        if (state['done'] == true) return state['text'] as String?;
+      }
+    } catch (error) {
+      debugPrint('Could not read the exam slip: $error');
+    }
+    return null;
+  }
+
   /// Visible auto-read status
   Widget _buildAutoStatus() {
     final scheme = Theme.of(context).colorScheme;
@@ -477,24 +641,30 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
     late final bool busy;
     late final IconData icon;
     if (_extracting) {
-      text = 'Reading timetable…';
+      text = 'Reading ${widget.noun}…';
       busy = true;
       icon = Icons.sync_outlined;
-    } else if (_meetings.isNotEmpty) {
-      text = 'Found ${_meetings.length} '
-          'meeting${_meetings.length == 1 ? '' : 's'} — tap Import below.';
+    } else if (_hasRead) {
+      text = [
+        if (_items.isEmpty)
+          widget.nothingFound
+        else
+          'Found ${_items.length} ${widget.itemName(_items.length)} '
+              '— tap Import below.',
+        ?_note,
+      ].join(' ');
       busy = false;
       icon = Icons.check_circle_outlined;
-    } else if (_schedulePageDetected) {
-      text = 'Timetable page open — waiting for the table to load…';
+    } else if (_pageDetected) {
+      text = '${widget.pageName} open — waiting for the table to load…';
       busy = true;
       icon = Icons.hourglass_bottom_outlined;
     } else {
       text = _loading
-          ? 'Opening your timetable…'
+          ? 'Opening your ${widget.noun}…'
           : _onPortal
-          ? 'This is not your Class Timetable.'
-          : 'Sign in below. Your timetable opens by itself.';
+          ? 'This is not your ${widget.pageName}.'
+          : 'Sign in below. Your ${widget.noun} opens by itself.';
       busy = _loading;
       icon = Icons.info_outlined;
     }
@@ -520,44 +690,38 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
           if (_onPortal &&
               !_loading &&
               !_extracting &&
-              !_schedulePageDetected &&
-              _meetings.isEmpty)
+              !_pageDetected &&
+              !_hasRead)
             TextButton(
-              onPressed: _openTimetable,
-              child: const Text('Open timetable'),
+              onPressed: _openPage,
+              child: Text('Open ${widget.noun}'),
             ),
         ],
       ),
     );
   }
 
-  Future<bool> _isSchedulePage() async {
+  Future<bool> _isOnPage() async {
     final currentUrl = await _controller.currentUrl();
 
     final path = Uri.tryParse(currentUrl ?? '')?.path.toLowerCase() ?? '';
 
-    return path.startsWith('/myacademic/schedule');
+    return path.startsWith(widget.path.toLowerCase());
   }
 
   Future<void> _import() async {
-    if (_meetings.isEmpty) {
+    if (_items.isEmpty) {
       return;
     }
 
-    final added = await widget.onImport(_meetings);
+    final message = await widget.onImport(_items);
 
     if (!mounted) {
       return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          added == 0
-              ? 'Your timetable is already up to date.'
-              : 'Imported $added class ${added == 1 ? 'meeting' : 'meetings'}.',
-        ),
-      ),
+      SnackBar(content: Text(message)),
     );
 
     Navigator.pop(context);
@@ -572,7 +736,7 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
           IconButton(
             onPressed: (_loading || _extracting) ? null : _extract,
             icon: const Icon(Icons.download_outlined),
-            tooltip: 'Re-read timetable',
+            tooltip: 'Re-read ${widget.noun}',
           ),
         ],
         bottom: _loading
@@ -582,21 +746,23 @@ class _ImaluumImportPageState extends State<ImaluumImportPage> {
               )
             : null,
       ),
-      floatingActionButton: _meetings.isEmpty
+      floatingActionButton: _items.isEmpty
           ? null
           : FloatingActionButton.extended(
               onPressed: _extracting ? null : _import,
               icon: const Icon(Icons.add_task_outlined),
-              label: Text('Import ${_meetings.length} meetings'),
+              label: Text(
+                'Import ${_items.length} ${widget.itemName(_items.length)}',
+              ),
             ),
       body: Column(
         children: [
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: const Text(
+            child: Text(
               'Sign in directly with IIUM and complete any CAPTCHA yourself. '
-              'Your Class Timetable then opens and is read automatically. '
+              'Your ${widget.noun} then opens and is read automatically. '
               'LifeZen does not read or store your password, cookies, '
               'or authentication tokens.',
             ),

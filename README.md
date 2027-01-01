@@ -69,6 +69,7 @@ The application combines task planning, timetable management, sleep tracking, ex
 * Add exams with a date, venue, and notes.
 * See a days-left countdown on the Home screen.
 * Get a reminder before each exam.
+* Import final exams from i-Ma'luum, with venue and seat number.
 
 ### 📅 Schedule
 
@@ -86,6 +87,7 @@ The application combines task planning, timetable management, sleep tracking, ex
 ### 🕌 i-Ma'luum Integration
 
 - Import timetable information from i-Ma'luum.
+- Import the final exam schedule from i-Ma'luum, with exact times from the examination slip. Import again to pick up changes.
 - Go straight to your class timetable after signing in.
 - Automatically read and parse timetable data during import.
 - Handle different time formats, including three-digit times such as `830`.
@@ -317,11 +319,13 @@ Reminder timing can be set on each task, class, and exam.
 
 # i-Ma'luum Integration
 
-The current version of LifeZen includes i-Ma'luum timetable integration.
+The current version of LifeZen includes i-Ma'luum timetable and final exam integration.
 
 Users can import timetable information and add it to their LifeZen schedule, reducing the need to manually create recurring academic schedules.
 
 Imported schedules can be managed alongside regular LifeZen schedules.
+
+Final exams can be imported from the Planner page. LifeZen reads the exact times from the examination slip on your device and saves only the exams. If the slip is unavailable, it uses the final exam page, which shows only AM or PM. The exact time can then be set by hand.
 
 ---
 

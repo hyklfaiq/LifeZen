@@ -170,7 +170,10 @@ class ReminderService {
   Future<void> _addExam(Exam exam) async {
     if (exam.reminderMinutes < 0) return;
     final venue = exam.venue?.trim() ?? '';
-    final when = _absolute(exam.dateTime);
+    final session = exam.session;
+    final when = session == null
+        ? _absolute(exam.dateTime)
+        : '${_absolute(exam.dateTime, time: false)}, ${session.label}';
     await _try(
       () => _gateway.scheduleOnce(
         id: examId(exam.id),

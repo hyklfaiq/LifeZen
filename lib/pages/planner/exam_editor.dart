@@ -43,8 +43,10 @@ class _ExamEditorState extends State<ExamEditor> {
   late final Exam? _old = widget.existing;
   late final _title = TextEditingController(text: _old?.title);
   late final _venue = TextEditingController(text: _old?.venue);
+  late final _seat = TextEditingController(text: _old?.seat);
   late final _notes = TextEditingController(text: _old?.notes);
   late DateTime _when = _old?.dateTime ?? _defaultTime();
+  late ExamSession? _session = _old?.session;
   late int _reminder = _old?.reminderMinutes ?? Exam.defaultReminder;
   String? _error;
 
@@ -57,13 +59,19 @@ class _ExamEditorState extends State<ExamEditor> {
   void dispose() {
     _title.dispose();
     _venue.dispose();
+    _seat.dispose();
     _notes.dispose();
     super.dispose();
   }
 
   Future<void> _pickWhen() async {
     final picked = await pickDateTime(context, _when);
-    if (picked != null && mounted) setState(() => _when = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        _when = picked;
+        _session = null;
+      });
+    }
   }
 
   void _save() {
@@ -73,6 +81,7 @@ class _ExamEditorState extends State<ExamEditor> {
       return;
     }
     final venue = _venue.text.trim();
+    final seat = _seat.text.trim();
     final notes = _notes.text.trim();
     Navigator.pop(
       context,
@@ -80,9 +89,12 @@ class _ExamEditorState extends State<ExamEditor> {
         id: _old?.id ?? 0,
         title: title,
         dateTime: _when,
+        session: _session,
         venue: venue.isEmpty ? null : venue,
+        seat: seat.isEmpty ? null : seat,
         notes: notes.isEmpty ? null : notes,
         reminderMinutes: _reminder,
+        importKey: _old?.importKey,
       ),
     );
   }
@@ -110,9 +122,17 @@ class _ExamEditorState extends State<ExamEditor> {
         PickerTile(
           icon: Icons.event_outlined,
           label: 'Date and time',
-          value: formatDateTime(_when),
+          value: _session == null
+              ? formatDateTime(_when)
+              : '${formatDate(_when)}, ${_session!.label}',
           onTap: _pickWhen,
         ),
+        if (_session != null)
+          Text(
+            "The exact time could not be read from i-Ma'luum. Set it here "
+            'once you know it, so reminders arrive at the right hour.',
+            style: mutedStyle(context),
+          ),
         ReminderPicker(
           value: _reminder,
           allowUseDefault: false,
@@ -123,6 +143,11 @@ class _ExamEditorState extends State<ExamEditor> {
         TextField(
           controller: _venue,
           decoration: const InputDecoration(labelText: 'Venue'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _seat,
+          decoration: const InputDecoration(labelText: 'Seat'),
         ),
         const SizedBox(height: 12),
         TextField(

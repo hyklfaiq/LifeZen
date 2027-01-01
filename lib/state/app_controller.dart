@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/imaluum/imaluum_exams.dart';
 import '../services/imaluum/imaluum_timetable.dart';
 import '../services/reminder_service.dart';
 import '../storage/app_storage.dart';
@@ -217,6 +218,22 @@ class AppController extends ChangeNotifier {
     exams.removeWhere((e) => e.id == id);
     await _saveExams();
     await reminders.cancelExam(id);
+  }
+
+  /// Adds exams that were not imported before, and updates the ones that
+  /// i-Ma'luum has changed since.
+  Future<({int added, int updated})> importExams(
+    List<ImaluumExam> incoming,
+  ) async {
+    final result = mergeImportedExams(exams, incoming, now: now, newId: _newId);
+    final changed = [...result.added, ...result.updated];
+    if (changed.isNotEmpty) {
+      await _saveExams();
+      for (final exam in changed) {
+        await reminders.syncExam(exam);
+      }
+    }
+    return (added: result.added.length, updated: result.updated.length);
   }
 
   // ------------------------------------------------------------- Schedule

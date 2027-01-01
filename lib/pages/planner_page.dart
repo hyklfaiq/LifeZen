@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../app/app_theme.dart';
+import '../app/candy.dart';
 import '../models/models.dart';
 import '../state/app_controller.dart';
 import '../utils/app_helpers.dart';
 import '../utils/dates.dart';
 import '../widgets/blocks.dart';
 import '../widgets/common.dart';
+import 'imaluum_import_page.dart';
 import 'planner/exam_card.dart';
 import 'planner/exam_editor.dart';
 import 'planner/month_calendar.dart';
@@ -36,6 +39,17 @@ class _PlannerPageState extends State<PlannerPage> {
       ),
   ];
 
+  void _importExams(AppController app) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Theme(
+          data: AppTheme.page(Candy.lilac, Theme.of(context).brightness),
+          child: ImaluumExamImportPage(onImport: app.importExams),
+        ),
+      ),
+    );
+  }
+
   Widget _exam(AppController app, Exam exam) {
     return SwipeToDelete(
       key: ValueKey('exam_${exam.id}'),
@@ -65,13 +79,27 @@ class _PlannerPageState extends State<PlannerPage> {
     final undated = app.tasks.where((t) => t.isFloating);
     final dayExams = app.exams.where((e) => isSameDay(e.dateTime, selected));
     final upcoming = app.exams.where(
-      (e) => e.dateTime.isAfter(now) && !isSameDay(e.dateTime, selected),
+      (e) => !e.isPast(now) && !isSameDay(e.dateTime, selected),
     );
 
     return PageBody(
       title: 'Planner',
       art: BlockArt.squares,
       actions: [
+        MenuAnchor(
+          builder: (_, menu, _) => IconButton(
+            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+            tooltip: 'More options',
+            icon: const Icon(Icons.more_vert),
+          ),
+          menuChildren: [
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.download_outlined),
+              onPressed: () => _importExams(app),
+              child: const Text("Import exams from i-Ma'luum"),
+            ),
+          ],
+        ),
         IconButton(
           onPressed: () => editExam(context, date: selected),
           tooltip: 'Add exam',

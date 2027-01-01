@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/exam.dart';
 import 'dates.dart';
 
 /// "Today", "Tomorrow", "Mon 5 Jan", or "Mon 5 Jan 2028" in another year.
@@ -28,6 +29,15 @@ String midSentence(String date) => date.replaceFirstMapped(
 
 String formatDateTime(DateTime date, {DateTime? now}) =>
     '${formatDate(date, now: now)}, ${formatTime(date)}';
+
+/// Like [formatDateTime], but "Mon 5 Jan, AM" while the exact time of the
+/// exam is unknown.
+String formatExamTime(Exam exam, {DateTime? now}) {
+  final session = exam.session;
+  return session == null
+      ? formatDateTime(exam.dateTime, now: now)
+      : '${formatDate(exam.dateTime, now: now)}, ${session.label}';
+}
 
 String formatTime(DateTime date) =>
     formatTimeOfDay(TimeOfDay.fromDateTime(date));

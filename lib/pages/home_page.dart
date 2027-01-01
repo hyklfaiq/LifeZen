@@ -74,7 +74,7 @@ class _HomePageState extends State<HomePage> {
     final undated = app.tasks.where((t) => t.isFloating && !t.completed).length;
     final habits = app.habits.where((h) => h.isScheduledOn(now)).toList();
     final exams = app.exams
-        .where((e) => e.dateTime.isAfter(now))
+        .where((e) => !e.isPast(now))
         .take(3)
         .toList();
 

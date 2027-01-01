@@ -21,7 +21,7 @@ class ExamCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final past = exam.dateTime.isBefore(now);
+    final past = exam.isPast(now);
     final days = daysBetween(now, exam.dateTime);
 
     return BlockCard(
@@ -70,8 +70,9 @@ class ExamCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     [
-                      formatDateTime(exam.dateTime, now: now),
+                      formatExamTime(exam, now: now),
                       ?exam.venue,
+                      if (exam.seat != null) 'Seat ${exam.seat}',
                     ].join(' • '),
                   ),
                 ],
