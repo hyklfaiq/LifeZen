@@ -1,11 +1,11 @@
 # LifeZen
 <p align="center">
-  <img src="assets\images\zenlife icon.png" width="120" alt="LifeZen Icon">
+  <img src="assets/images/lifezen-icon.png" width="120" alt="LifeZen Icon">
 </p>
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.x-blue?logo=flutter" alt="Flutter">
   <img src="https://img.shields.io/badge/Dart-3.x-blue?logo=dart" alt="Dart">
-  <img src="https://img.shields.io/badge/Android-API%2021%2B-green?logo=android" alt="Android">
+  <img src="https://img.shields.io/badge/Android-API%2024%2B-green?logo=android" alt="Android">
   <img src="https://img.shields.io/github/v/release/hyklfaiq/LifeZen" alt="Latest Release">
 </p>
 
@@ -50,7 +50,7 @@
 
 LifeZen is a Flutter mobile application designed to help students manage their daily activities, schedules, personal well-being, and finances in one place.
 
-The application combines task planning, timetable management, sleep tracking, expense tracking, savings, reminders, and i-Ma'luum schedule integration into a single mobile application.
+The application combines task planning, exams, timetable management, habits, sleep tracking, expense tracking, savings, reminders, and i-Ma'luum timetable and final exam import into a single mobile application.
 
 ---
 
@@ -66,7 +66,7 @@ The application combines task planning, timetable management, sleep tracking, ex
 
 ### 🎓 Exams
 
-* Add exams with a date, venue, and notes.
+* Add exams with a date, venue, seat number, and notes.
 * See a days-left countdown on the Home screen.
 * Get a reminder before each exam.
 * Import final exams from i-Ma'luum, with venue and seat number.
@@ -154,7 +154,7 @@ Before installing or developing LifeZen, make sure you have the following.
 ### For Android Users
 
 * Android device
-* Android 5.0 (API 21) or higher
+* Android 7.0 (API 24) or higher
 * APK file from the GitHub Releases page
 
 ### For Development
@@ -264,6 +264,7 @@ LifeZen/
 │   ├── utils/
 │   └── notification_service.dart
 │
+├── test/
 ├── pubspec.yaml
 ├── analysis_options.yaml
 └── README.md
@@ -281,6 +282,8 @@ LifeZen is built using:
 * [Flutter Local Notifications](https://pub.dev/packages/flutter_local_notifications)
 * [Flutter Timezone](https://pub.dev/packages/flutter_timezone)
 * [Image Picker](https://pub.dev/packages/image_picker)
+* [WebView Flutter](https://pub.dev/packages/webview_flutter)
+* [Share Plus](https://pub.dev/packages/share_plus)
 
 ---
 
@@ -367,6 +370,15 @@ For detailed information about changes in a specific version, see the release no
 
 ---
 
+# Current Version
+
+**v3.1.0**
+
+* Import final exams from i-Ma'luum, with exact times, venue, and seat number.
+* New lotus app icon and notification icon.
+
+---
+
 # License
 
 LifeZen is publicly available for portfolio and educational purposes.
@@ -383,7 +395,9 @@ LifeZen was developed as a student-focused mobile application to provide a simpl
 The application brings together:
 
 * Daily tasks
+* Exams
 * Academic schedules
+* Habits
 * Sleep tracking
 * Expenses
 * Budgeting
